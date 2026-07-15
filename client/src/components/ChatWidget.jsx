@@ -30,7 +30,7 @@ const ChatWidget = () => {
 
     try {
       const token = localStorage.getItem('token');
-      const res = await axios.post('http://127.0.0.1:8080/chat', 
+      const res = await axios.post('http://127.0.0.1:8000/chat', 
         { message: userMessage.text },
         { headers: { Authorization: `Bearer ${token}` }}
       );

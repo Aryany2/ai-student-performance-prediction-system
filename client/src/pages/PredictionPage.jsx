@@ -37,7 +37,7 @@ const PredictionPage = () => {
     setLoading(true);
     try {
       const token = localStorage.getItem('token');
-      const res = await axios.post('http://127.0.0.1:8080/predict', formData, {
+      const res = await axios.post('http://127.0.0.1:8000/predict', formData, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setResult(res.data);
@@ -66,7 +66,7 @@ const PredictionPage = () => {
       const token = localStorage.getItem('token');
       const emailHtml = `Student: ${formData.name}\nPrediction: ${result.prediction}\nConfidence: ${result.confidence_score.toFixed(1)}%\nSuggestions: ${result.suggestions.join(', ')}`;
       
-      await axios.post('http://127.0.0.1:8080/send-email', {
+      await axios.post('http://127.0.0.1:8000/send-email', {
         email: 'teacher@aipredictor.com',
         subject: `Performance Report: ${formData.name}`,
         body: emailHtml

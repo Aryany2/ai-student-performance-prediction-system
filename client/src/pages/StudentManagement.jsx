@@ -9,7 +9,7 @@ const StudentManagement = () => {
   const fetchStudents = async () => {
     try {
       const token = localStorage.getItem('token');
-      const res = await axios.get('http://127.0.0.1:8080/students', {
+      const res = await axios.get('http://127.0.0.1:8000/students', {
         headers: { Authorization: `Bearer ${token}` }
       });
       setStudents(res.data);
@@ -26,7 +26,7 @@ const StudentManagement = () => {
     if(window.confirm('Are you sure you want to delete this student?')) {
       try {
         const token = localStorage.getItem('token');
-        await axios.delete(`http://127.0.0.1:8080/students/${id}`, {
+        await axios.delete(`http://127.0.0.1:8000/students/${id}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         fetchStudents();
