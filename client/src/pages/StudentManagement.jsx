@@ -36,17 +36,70 @@ const StudentManagement = () => {
     }
   };
 
+  const [showModal, setShowModal] = useState(false);
+  const [newStudent, setNewStudent] = useState({
+    student_id: '',
+    name: '',
+    attendance_percentage: '',
+    final_exam_marks: ''
+  });
+
+  const handleAddSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const token = localStorage.getItem('token');
+      await axios.post('http://127.0.0.1:8000/students', newStudent, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setShowModal(false);
+      setNewStudent({ student_id: '', name: '', attendance_percentage: '', final_exam_marks: '' });
+      fetchStudents();
+    } catch (err) {
+      alert('Failed to add student. Ensure all fields are valid.');
+    }
+  };
+
   const filteredStudents = students.filter(s => s.name.toLowerCase().includes(search.toLowerCase()) || s.student_id.includes(search));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 relative">
       <div className="flex justify-between items-center">
         <h1 className="text-2xl font-bold text-gray-800">Student Management</h1>
-        <button className="bg-primary-600 text-white px-4 py-2 rounded-xl flex items-center space-x-2 hover:bg-primary-700 transition-colors shadow-sm">
+        <button onClick={() => setShowModal(true)} className="bg-primary-600 text-white px-4 py-2 rounded-xl flex items-center space-x-2 hover:bg-primary-700 transition-colors shadow-sm">
           <Plus size={20} />
           <span>Add Student</span>
         </button>
       </div>
+
+      {showModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white p-6 rounded-2xl shadow-xl w-96">
+            <h2 className="text-xl font-bold mb-4">Add New Student</h2>
+            <form onSubmit={handleAddSubmit} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">Student ID</label>
+                <input required type="text" className="w-full border p-2 rounded-lg" value={newStudent.student_id} onChange={e => setNewStudent({...newStudent, student_id: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Name</label>
+                <input required type="text" className="w-full border p-2 rounded-lg" value={newStudent.name} onChange={e => setNewStudent({...newStudent, name: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Attendance (%)</label>
+                <input required type="number" className="w-full border p-2 rounded-lg" value={newStudent.attendance_percentage} onChange={e => setNewStudent({...newStudent, attendance_percentage: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Final Exam Marks</label>
+                <input required type="number" className="w-full border p-2 rounded-lg" value={newStudent.final_exam_marks} onChange={e => setNewStudent({...newStudent, final_exam_marks: e.target.value})} />
+              </div>
+              <div className="flex justify-end space-x-2 mt-4">
+                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 text-gray-600 border rounded-lg">Cancel</button>
+                <button type="submit" className="px-4 py-2 bg-primary-600 text-white rounded-lg">Save</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
         <div className="flex items-center bg-gray-50 border border-gray-200 rounded-xl px-4 py-2 mb-6 w-80">
