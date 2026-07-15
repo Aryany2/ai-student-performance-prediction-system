@@ -118,6 +118,48 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
     return {"access_token": access_token, "token_type": "bearer", "role": user.role, "username": user.username}
 
 
+def get_prediction(input_data: dict):
+    if not model_loaded:
+        return "Unknown", 0.0, []
+        
+    try:
+        df = pd.DataFrame([input_data])
+        
+        categorical_cols = ['gender', 'internet_access', 'parental_education', 'family_income', 'extra_curricular_activities']
+        for col in categorical_cols:
+            if col in df.columns and col in label_encoders:
+                try:
+                    # Fill None with empty string to avoid encoding errors
+                    val = "" if pd.isna(df[col].iloc[0]) or df[col].iloc[0] is None else df[col].iloc[0]
+                    df[col] = label_encoders[col].transform([val])[0]
+                except:
+                    df[col] = 0
+                    
+        df = df.reindex(columns=feature_names, fill_value=0)
+        df = df.fillna(0)
+        X_scaled = scaler.transform(df)
+        
+        prediction_probs = best_model.predict_proba(X_scaled)[0]
+        prediction_idx = np.argmax(prediction_probs)
+        confidence = float(prediction_probs[prediction_idx] * 100)
+        prediction = best_model.classes_[prediction_idx]
+        
+        suggestions = []
+        if prediction in ['Fail', 'Average']:
+            if input_data.get('study_hours_per_day') and input_data.get('study_hours_per_day') < 4:
+                suggestions.append("Increase study hours by 1-2 hours/day.")
+            if input_data.get('attendance_percentage') and input_data.get('attendance_percentage') < 85:
+                suggestions.append("Improve attendance above 85%.")
+            if input_data.get('sleep_hours') and input_data.get('sleep_hours') < 6:
+                suggestions.append("Ensure at least 7-8 hours of sleep for better retention.")
+        else:
+            suggestions.append("Keep up the good work! Continue with the current study plan.")
+            
+        return prediction, confidence, suggestions
+    except Exception as e:
+        print(f"Prediction helper error: {e}")
+        return "Unknown", 0.0, []
+
 @app.get("/students", response_model=List[schemas.StudentOut])
 def get_students(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
     students = db.query(models.Student).all()
@@ -126,6 +168,12 @@ def get_students(db: Session = Depends(get_db), current_user: models.User = Depe
 @app.post("/students", response_model=schemas.StudentOut)
 def create_student(student: schemas.StudentCreate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
     db_student = models.Student(**student.dict(), user_id=current_user.id)
+    
+    # Auto-predict performance category
+    pred, conf, sugg = get_prediction(student.dict())
+    if pred != "Unknown":
+        db_student.performance_category = pred
+        
     db.add(db_student)
     db.commit()
     db.refresh(db_student)
@@ -139,6 +187,11 @@ def update_student(student_id: int, student: schemas.StudentUpdate, db: Session 
     
     for key, value in student.dict(exclude_unset=True).items():
         setattr(db_student, key, value)
+        
+    # Re-predict
+    pred, conf, sugg = get_prediction(student.dict(exclude_unset=True))
+    if pred != "Unknown":
+        db_student.performance_category = pred
         
     db.commit()
     db.refresh(db_student)
@@ -162,50 +215,15 @@ def predict_performance(request: schemas.PredictionRequest):
     if not model_loaded:
         raise HTTPException(status_code=500, detail="Model is not loaded properly.")
     
-    try:
-        input_data = request.dict()
-        df = pd.DataFrame([input_data])
+    prediction, confidence, suggestions = get_prediction(request.dict())
+    if prediction == "Unknown":
+        raise HTTPException(status_code=400, detail="Prediction failed due to invalid input data.")
         
-        # Apply encoding
-        categorical_cols = ['gender', 'internet_access', 'parental_education', 'family_income', 'extra_curricular_activities']
-        for col in categorical_cols:
-            if col in df.columns and col in label_encoders:
-                # Handle unseen labels by assigning a default or mode, simplistic approach here:
-                try:
-                    df[col] = label_encoders[col].transform(df[col])
-                except:
-                    df[col] = 0 # Default to first class if unseen
-        
-        # Ensure all columns are present and in order
-        df = df.reindex(columns=feature_names, fill_value=0)
-        
-        X_scaled = scaler.transform(df)
-        
-        prediction_probs = best_model.predict_proba(X_scaled)[0]
-        prediction_idx = np.argmax(prediction_probs)
-        confidence = prediction_probs[prediction_idx] * 100
-        
-        classes = best_model.classes_
-        prediction = classes[prediction_idx]
-        
-        suggestions = []
-        if prediction in ['Fail', 'Average']:
-            if input_data.get('study_hours_per_day', 0) < 4:
-                suggestions.append("Increase study hours by 1-2 hours/day.")
-            if input_data.get('attendance_percentage', 0) < 85:
-                suggestions.append("Improve attendance above 85%.")
-            if input_data.get('sleep_hours', 0) < 6:
-                suggestions.append("Ensure at least 7-8 hours of sleep for better retention.")
-        else:
-            suggestions.append("Keep up the good work! Continue with the current study plan.")
-        
-        return schemas.PredictionResponse(
-            prediction=prediction,
-            confidence_score=confidence,
-            suggestions=suggestions
-        )
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Prediction error: {str(e)}")
+    return schemas.PredictionResponse(
+        prediction=prediction,
+        confidence_score=confidence,
+        suggestions=suggestions
+    )
 
 @app.get("/dashboard")
 def get_dashboard(db: Session = Depends(get_db)):
